@@ -366,7 +366,7 @@ body.dragmode{user-select:none;-webkit-user-select:none}
    Tagwerk – persönliches Dashboard für Finanzen, Kalender und Alltag
    Konten mit Einmal-Codes wie bei Tintenheft und LernPilot.
    ===================================================================== */
-const TW_VERSION = '1.1';
+const TW_VERSION = '1.2';
 
 /* ---------- Kleinkram ---------- */
 const ICONS = {
@@ -441,7 +441,7 @@ const CATS = {
 };
 const EVCATS=[['Termin','#f08cc4'],['Schule/Arbeit','#60a5fa'],['Sport','#6fd49b'],['Freunde','#f5c26b'],['Familie','#c084fc'],['Wichtig','#ff7a7a']];
 const catOf=(typ,k)=>(CATS[typ==='ein'?'einnahme':'ausgabe'].find(c=>c[0]===k))||['Sonstiges','📦','#94a3b8'];
-const evColor=k=>(EVCATS.find(c=>c[0]===k)||EVCATS[0])[1];
+const evColor=k=>k==='Google'?'#5b9bff':(EVCATS.find(c=>c[0]===k)||EVCATS[0])[1];
 function blank(){ return {v:1,tx:[],events:[],tasks:[],notes:[],habits:[],budget:800,start:0,onboarded:false}; }
 let state=blank();
 function load(){ try{ const d=JSON.parse(localStorage.getItem(storeKey)); return d?{...blank(),...d}:blank(); }catch(e){ return blank(); } }
@@ -469,7 +469,8 @@ function balance(){ // Kontostand = Startbetrag + alle Monate bis heute
   while(m<=now && guard++<600){ const l=txFor(m).filter(t=>t.datum<=todayISO()); s+=l.reduce((a,t)=>a+(t.typ==='ein'?t.betrag:-t.betrag),0); m=monthShift(m,1); }
   return s;
 }
-function eventsOn(day){ return state.events.filter(e=>e.datum===day || (e.wdh==='woche'&&e.datum<=day&&parse(e.datum).getDay()===parse(day).getDay()) || (e.wdh==='jahr'&&e.datum<=day&&e.datum.slice(5)===day.slice(5)) || (e.wdh==='monat'&&e.datum<=day&&e.datum.slice(8)===day.slice(8))).sort((a,b)=>(a.start||'').localeCompare(b.start||'')); }
+function eventsOn(day){ return localEventsOn(day).concat(gEventsOn(day)).sort((a,b)=>(a.start||'').localeCompare(b.start||'')); }
+function localEventsOn(day){ return state.events.filter(e=>e.datum===day || (e.wdh==='woche'&&e.datum<=day&&parse(e.datum).getDay()===parse(day).getDay()) || (e.wdh==='jahr'&&e.datum<=day&&e.datum.slice(5)===day.slice(5)) || (e.wdh==='monat'&&e.datum<=day&&e.datum.slice(8)===day.slice(8))).sort((a,b)=>(a.start||'').localeCompare(b.start||'')); }
 function streak(h){ let n=0, d=todayISO(); if(!h.log[d]) d=addDays(d,-1); while(h.log[d]){ n++; d=addDays(d,-1); } return n; }
 function openTasks(){ return state.tasks.filter(t=>!t.done); }
 
@@ -768,6 +769,7 @@ function exportCSV(){
 
 /* ---------- Kalender ---------- */
 function vCalendar(){
+  gEnsure(ui.calMonth);
   const m=ui.calMonth, [y,mo]=m.split('-').map(Number), first=new Date(y,mo-1,1), startOff=wdIdx(first), t=todayISO();
   const days=[]; for(let i=0;i<42;i++){ const d=new Date(y,mo-1,1-startOff+i); days.push(iso(d)); }
   while(days.length>35 && days.slice(-7).every(d=>ym(d)!==m)) days.splice(-7);
@@ -778,7 +780,7 @@ function vCalendar(){
   const cats=EVCATS.map(([k,c])=>[k,c,days.filter(d=>ym(d)===m).reduce((n,d)=>n+eventsOn(d).filter(e=>e.kat===k).length,0)]);
   const maxc=Math.max(1,...cats.map(c=>c[2]));
   return `<div class="pagehead rise"><div><h1>Kalender</h1><div class="sub">${monthEvents} Termin${monthEvents===1?'':'e'} im ${MONTHS[mo-1]}</div></div>
-    <div class="actions"><button class="ghost" onclick="calToday()">${ic('cal')}Heute</button><button class="ghost" onclick="exportICS()">${ic('dl')}Exportieren</button><button class="mag" onclick="editEvent(null,ui.calSel)">${ic('plus')}Termin</button></div></div>
+    <div class="actions"><button class="ghost" onclick="calToday()">${ic('cal')}Heute</button><button class="ghost" onclick="googleModal()">${gIcon()}${G.token?'Google verbunden':'Google Kalender'}</button><button class="mag" onclick="editEvent(null,ui.calSel)">${ic('plus')}Termin</button></div></div>
   <div class="grid g-main">
     <div class="card rise" style="--d:1">
       <div class="row between" style="margin-bottom:10px"><div class="row" style="gap:4px"><button class="ghost icon" onclick="calNav(-1)">${ic('left')}</button><h2 style="margin:0 6px;font-size:24px;min-width:150px;text-align:center">${ui.calMode==='monat'?MONTHS[mo-1]+' '+y:'KW '+kw(parse(weekStart))}</h2><button class="ghost icon" onclick="calNav(1)">${ic('right')}</button></div>
@@ -800,6 +802,7 @@ function calNav(n){ if(ui.calMode==='monat'){ ui.calMonth=monthShift(ui.calMonth
 function calToday(){ ui.calMonth=ym(todayISO()); ui.calSel=todayISO(); go('kalender'); }
 function calPick(d){ ui.calSel=d; if(ym(d)!==ui.calMonth){ ui.calMonth=ym(d); go('kalender'); } else rerender(); }
 function editEvent(id,day){
+  if(id&&String(id).startsWith('g:')){ const g=gFind(id); if(g) gEventModal(g); return; }
   const e=id?state.events.find(x=>x.id===id):{titel:'',datum:day||todayISO(),start:'',ende:'',kat:'Termin',ort:'',notiz:'',wdh:''};
   if(!e) return; window._ev={kat:e.kat};
   modal(`<h2>${id?'Termin bearbeiten':'Neuer Termin'}</h2><div class="fields">
@@ -809,7 +812,7 @@ function editEvent(id,day){
     <div><label>Art</label><div class="chips" id="e_k"></div></div>
     <div><label>Ort</label><input id="e_o" value="${esc(e.ort||'')}"></div>
     <div><label>Notiz</label><textarea id="e_n" style="min-height:60px">${esc(e.notiz||'')}</textarea></div></div>
-    <div class="row between"><div>${id?`<button class="danger" onclick="removeItem('events','${id}','Termin')">${ic('trash')}Löschen</button>`:''}</div><div class="row"><button class="ghost" onclick="closeModal()">Abbrechen</button><button onclick="saveEvent('${id||''}')">Speichern</button></div></div>`);
+    <div class="row between"><div class="row">${id?`<button class="danger" onclick="removeItem('events','${id}','Termin')">${ic('trash')}Löschen</button><button class="ghost" onclick="toGoogle('${id}')">${gIcon()}${e.gid?'In Google aktualisieren':'Zu Google'}</button>`:''}</div><div class="row"><button class="ghost" onclick="closeModal()">Abbrechen</button><button onclick="saveEvent('${id||''}')">Speichern</button></div></div>`);
   drawEvKats();
 }
 function drawEvKats(){ $('e_k').innerHTML=EVCATS.map(([k,c])=>`<button class="chip ${_ev.kat===k?'on':''}" style="${_ev.kat===k?`background:${c};border-color:${c}`:''}" onclick="_ev.kat='${k}';drawEvKats()">${k}</button>`).join(''); }
@@ -979,6 +982,7 @@ function vSettings(){
     <div class="card rise" style="--d:3;grid-column:1/-1"><h3>${ic('palette')}Aussehen</h3><div class="cardsub">Wähle deine Farbe. Der Wechsel breitet sich von deinem Finger aus.</div>${lookControls()}</div>
     ${a?.admin?`<div class="card rise" style="--d:3"><h3>${ic('key')}Verwaltung</h3><div class="cardsub">Codes für andere erstellen und Vorschläge lesen</div><div class="row"><button onclick="adminModal()">${ic('key')}Codes verwalten</button><span class="hint" id="fbcount"></span></div></div>`
       :`<div class="card rise" style="--d:3"><h3>${ic('chat')}Vorschlag senden</h3><div class="cardsub">Fehlt dir etwas oder klemmt etwas? Schreib Jannis.</div><button onclick="feedbackModal()">${ic('chat')}Vorschlag senden</button></div>`}
+    <div class="card rise" style="--d:4"><h3>${gIcon()}Google Kalender</h3><div class="cardsub">${G.token?`Verbunden${G.email?' als '+esc(G.email):''}. Deine Google-Termine erscheinen im Kalender.`:'Google-Termine in Tagwerk sehen und Termine direkt in Google eintragen.'}</div><button class="ghost" onclick="googleModal()">${gIcon()}${G.token?'Verwalten':'Verbinden oder exportieren'}</button></div>
     <div class="card rise" style="--d:4"><h3>Als App auf dem Home-Bildschirm</h3><div class="cardsub">iPhone und iPad: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Tagwerk startet dann im Vollbild und funktioniert auch ohne Internet.</div>
       <p class="hint" style="margin:0">Datenschutz: Jannis sieht als Betreiber nur, wann du Tagwerk zuletzt benutzt hast, welche Version du hast und wie viele Einträge du angelegt hast. Deine Inhalte (Beträge, Termine, Notizen) sind verschlüsselt und für niemanden sonst lesbar.</p></div>
   </div>`;
@@ -1225,6 +1229,109 @@ async function logoutDevice(){
 }
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&currentAcc&&cloudReady&&cloudTimer){ clearTimeout(cloudTimer); cloudPush(); } });
 
+
+
+/* =====================================================================
+   Google Kalender: verbinden (Google-Termine anzeigen, Termine eintragen) oder exportieren
+   Die Anmeldung läuft direkt zwischen Gerät und Google. Google-Termine werden nur auf dem Gerät
+   angezeigt und nicht in Tagwerk gespeichert oder hochgeladen.
+   Einrichtung (einmal, für den Betreiber): siehe README, Abschnitt „Google Kalender“.
+   ===================================================================== */
+const GOOGLE_CLIENT_ID = ''; // OAuth-Client-ID aus der Google Cloud Console, z. B. 1234-abc.apps.googleusercontent.com
+const G={token:'',exp:0,email:'',months:{},events:[],client:null,loading:false};
+const G_KEY='tagwerk_google';
+function gIcon(){ return `<svg class="i" viewBox="0 0 24 24" style="stroke:none"><path fill="#4285F4" d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path fill="#34A853" d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path fill="#FBBC05" d="M6.4 14c-.2-.6-.3-1.3-.3-2s.1-1.4.3-2V7.4H3.1a10 10 0 0 0 0 9.2z"/><path fill="#EA4335" d="M12 6c1.5 0 2.8.5 3.8 1.5l2.9-2.9A10 10 0 0 0 3.1 7.4L6.4 10C7.2 7.7 9.4 6 12 6z"/></svg>`; }
+function gFind(id){ return G.events.find(e=>e.id===id); }
+function gEventsOn(day){ if(!G.token) return []; gEnsure(ym(day)); return G.events.filter(e=>e.datum===day||(e.bis&&e.datum<day&&day<e.bis)); }
+function loadGsi(){ return new Promise((res,rej)=>{ if(window.google?.accounts?.oauth2) return res(); const sc=document.createElement('script'); sc.src='https://accounts.google.com/gsi/client'; sc.onload=()=>res(); sc.onerror=()=>rej(Error('Google nicht erreichbar')); document.head.appendChild(sc); }); }
+async function gConnect(silent){
+  if(!GOOGLE_CLIENT_ID){ if(!silent) toast('Die Google-Verbindung ist noch nicht eingerichtet.'); return; }
+  try{ await loadGsi(); }catch(e){ if(!silent) toast(e.message); return; }
+  return new Promise(res=>{
+    G.client=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'https://www.googleapis.com/auth/calendar.events openid email',
+      prompt:silent?'none':'',hint:G.email||undefined,
+      callback:async r=>{ if(r.error){ if(!silent) toast('Google-Anmeldung abgebrochen'); return res(false); }
+        G.token=r.access_token; G.exp=Date.now()+(r.expires_in-60)*1000; G.months={}; G.events=[];
+        try{ const u=await (await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+G.token}})).json(); G.email=u.email||''; }catch(e){}
+        lsSet(G_KEY,{on:true,email:G.email}); if(!silent) toast('Google Kalender verbunden'); closeModal(); gEnsure(ui.calMonth,true); res(true); },
+      error_callback:()=>res(false)});
+    G.client.requestAccessToken();
+  });
+}
+function gDisconnect(){ if(G.token&&window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(G.token,()=>{}); Object.assign(G,{token:'',exp:0,email:'',months:{},events:[]}); lsSet(G_KEY,{}); closeModal(); rerender(); toast('Google Kalender getrennt'); }
+async function gApi(path,opt={}){
+  if(!G.token||Date.now()>G.exp){ const ok=await gConnect(true); if(!ok) throw Error('Bitte Google neu verbinden'); }
+  const r=await fetch('https://www.googleapis.com/calendar/v3'+path,{...opt,headers:{Authorization:'Bearer '+G.token,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(r.status===401){ G.token=''; throw Error('Google-Anmeldung abgelaufen'); }
+  if(!r.ok) throw Error('Google: '+r.status);
+  return r.status===204?null:r.json();
+}
+/* Google-Termine monatsweise laden (der angezeigte Monat und die Nachbarn) */
+function gEnsure(month,force){
+  if(!G.token) return;
+  const ms=[monthShift(month,-1),month,monthShift(month,1)].filter(m=>force||!G.months[m]); if(!ms.length||G.loading) return;
+  ms.forEach(m=>G.months[m]='laden'); G.loading=true;
+  const from=ms.sort()[0]+'-01', to=monthShift(ms[ms.length-1],1)+'-01';
+  gApi(`/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=${encodeURIComponent(parse(from).toISOString())}&timeMax=${encodeURIComponent(parse(to).toISOString())}`)
+    .then(d=>{ const own=new Set(state.events.map(e=>e.gid).filter(Boolean));
+      G.events=G.events.filter(e=>!ms.includes(ym(e.datum)));
+      (d.items||[]).filter(x=>x.status!=='cancelled'&&!own.has(x.id)).forEach(x=>{ const s=x.start||{}, e=x.end||{}, sd=s.date||(s.dateTime?iso(new Date(s.dateTime)):''); if(!sd) return;
+        const tm=v=>v?pad(new Date(v).getHours())+':'+pad(new Date(v).getMinutes()):'';
+        G.events=G.events.filter(o=>o.id!=='g:'+x.id); G.events.push({id:'g:'+x.id,gid:x.id,g:true,titel:x.summary||'(ohne Titel)',datum:sd,bis:s.date&&e.date&&e.date>addDays(sd,1)?e.date:'',start:tm(s.dateTime),ende:tm(e.dateTime),kat:'Google',ort:x.location||'',notiz:x.description||'',link:x.htmlLink}); });
+      ms.forEach(m=>G.months[m]=true); G.loading=false; if(['kalender','uebersicht'].includes(ui.page)) rerender(); })
+    .catch(e=>{ ms.forEach(m=>delete G.months[m]); G.loading=false; toast(e.message); });
+}
+function gEventModal(g){
+  modal(`<h2>${esc(g.titel)}</h2><p class="muted" style="margin-top:0">${gIcon()} Aus deinem Google Kalender · ${esc(fmtLong(g.datum))}${g.start?' · '+g.start+(g.ende?'–'+g.ende:''):' · ganztägig'}${g.ort?'<br>'+esc(g.ort):''}</p>${g.notiz?`<p style="white-space:pre-wrap;font-size:13.5px;color:var(--ink2)">${esc(g.notiz).slice(0,800)}</p>`:''}
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="ghost" onclick="closeModal()">Schließen</button>${g.link?`<button onclick="window.open('${esc(g.link)}','_blank')">${ic('right')}In Google öffnen</button>`:''}</div>`);
+}
+function gBody(e){
+  const d=e.start?{start:{dateTime:e.datum+'T'+e.start+':00',timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone},end:{dateTime:e.datum+'T'+(e.ende||addMinutes(e.start,60))+':00',timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}}
+    :{start:{date:e.datum},end:{date:addDays(e.datum,1)}};
+  const b={summary:e.titel,location:e.ort||undefined,description:e.notiz||undefined,...d};
+  if(e.wdh) b.recurrence=['RRULE:FREQ='+{woche:'WEEKLY',monat:'MONTHLY',jahr:'YEARLY'}[e.wdh]];
+  return b;
+}
+function addMinutes(t,m){ const [h,mi]=t.split(':').map(Number), x=h*60+mi+m; return pad(Math.min(23,Math.floor(x/60)))+':'+pad(x>=1440?59:x%60); }
+/* Ohne Verbindung: Google öffnet ein fertig ausgefülltes Formular, man muss nur noch speichern */
+function gTemplateUrl(e){
+  const st=s=>s.replace(/[-:]/g,''), dates=e.start?`${st(e.datum)}T${st(e.start)}00/${st(e.datum)}T${st(e.ende||addMinutes(e.start,60))}00`:`${st(e.datum)}/${st(addDays(e.datum,1))}`;
+  const q=new URLSearchParams({action:'TEMPLATE',text:e.titel,dates,details:e.notiz||'',location:e.ort||''});
+  if(e.wdh) q.set('recur','RRULE:FREQ='+{woche:'WEEKLY',monat:'MONTHLY',jahr:'YEARLY'}[e.wdh]);
+  return 'https://calendar.google.com/calendar/render?'+q;
+}
+async function toGoogle(id){
+  const e=state.events.find(x=>x.id===id); if(!e) return;
+  if(!G.token){ window.open(gTemplateUrl(e),'_blank'); return; }
+  try{
+    if(e.gid){ await gApi('/calendars/primary/events/'+encodeURIComponent(e.gid),{method:'PATCH',body:JSON.stringify(gBody(e))}); toast('In Google aktualisiert'); }
+    else { const r=await gApi('/calendars/primary/events',{method:'POST',body:JSON.stringify(gBody(e))}); e.gid=r.id; save(); toast('In deinen Google Kalender eingetragen'); }
+    closeModal(); rerender();
+  }catch(err){ toast(err.message); }
+}
+async function allToGoogle(){
+  const todo=state.events.filter(e=>!e.gid&&(e.wdh||e.datum>=addDays(todayISO(),-30)));
+  if(!todo.length) return toast('Alle Termine sind schon in Google');
+  if(!confirm(todo.length+' Termine in deinen Google Kalender eintragen?')) return;
+  let n=0; for(const e of todo){ try{ const r=await gApi('/calendars/primary/events',{method:'POST',body:JSON.stringify(gBody(e))}); e.gid=r.id; n++; }catch(err){ toast(err.message); break; } }
+  save(); closeModal(); rerender(); toast(n+' Termine in Google eingetragen');
+}
+function googleModal(){
+  const ready=!!GOOGLE_CLIENT_ID, on=!!G.token;
+  modal(`<h2>${gIcon()} Google Kalender</h2>
+  ${on?`<p class="muted" style="margin-top:0">Verbunden${G.email?' als <b style="color:var(--ink)">'+esc(G.email)+'</b>':''}. Deine Google-Termine erscheinen blau im Kalender. Sie bleiben in Google und werden nicht in Tagwerk gespeichert.</p>
+    <div class="row"><button onclick="allToGoogle()">${ic('ul')}Meine Tagwerk-Termine zu Google senden</button><button class="ghost" onclick="G.months={};gEnsure(ui.calMonth,true);closeModal()">${ic('refresh')}Neu laden</button><button class="danger" onclick="gDisconnect()">Trennen</button></div>`
+  :`<p class="muted" style="margin-top:0">Verbinde deinen Google Kalender, dann siehst du deine Google-Termine in Tagwerk und kannst Tagwerk-Termine mit einem Tipp in Google eintragen.</p>
+    ${ready?`<button onclick="gConnect()" style="width:100%;padding:11px">${gIcon()}Mit Google verbinden</button>`:`<div class="card tight hint">Die direkte Verbindung ist noch nicht eingerichtet.${currentAcc?.admin?' Wie das geht, steht in der README im Repo unter „Google Kalender“.':''} Exportieren geht aber schon:</div>`}`}
+  <h3 style="margin:22px 0 6px">Ohne Verbindung exportieren</h3>
+  <div class="list">
+    <div class="li"><span class="catico" style="background:var(--accent-soft);color:var(--accent)">${ic('dl')}</span><div class="grow"><div class="t">Alle Termine als Kalender-Datei</div><div class="s">Auf dem iPhone/iPad öffnen und „Alle hinzufügen“ tippen. Für Google am Computer: calendar.google.com → Einstellungen → Importieren.</div></div><button class="ghost small" onclick="exportICS()">Datei</button></div>
+    <div class="li"><span class="catico" style="background:var(--accent-soft);color:var(--accent)">${gIcon()}</span><div class="grow"><div class="t">Einzelner Termin</div><div class="s">Termin öffnen und „Zu Google“ tippen. Google öffnet ein fertig ausgefülltes Formular.</div></div></div>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="ghost" onclick="closeModal()">Schließen</button></div>`);
+}
+// Nach dem Öffnen still wieder verbinden, wenn man vorher verbunden war
+if(lsGet(G_KEY,{}).on&&GOOGLE_CLIENT_ID){ G.email=lsGet(G_KEY,{}).email||''; setTimeout(()=>{ if(currentAcc) gConnect(true); },1500); }
 
 /* =====================================================================
    Farbthemen („Make it yours“) und Mikro-Animationen

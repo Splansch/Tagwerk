@@ -24,3 +24,23 @@ Version, Anzahl der Einträge).
 
 Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“. Tagwerk startet dann mit eigenem Icon im Vollbild
 und funktioniert auch ohne Internet.
+
+## Google Kalender
+
+**Exportieren** geht sofort ohne Einrichtung: Im Kalender auf „Google Kalender“ tippen und alle Termine als Datei
+speichern, oder einen Termin öffnen und „Zu Google“ tippen (Google öffnet ein fertig ausgefülltes Formular).
+
+**Verbinden** (Google-Termine in Tagwerk sehen und Termine direkt eintragen) braucht einmal eine Google-Client-ID:
+
+1. [console.cloud.google.com](https://console.cloud.google.com) öffnen und ein neues Projekt „Tagwerk“ anlegen.
+2. „APIs & Dienste“ → „Bibliothek“ → **Google Calendar API** suchen und aktivieren.
+3. „OAuth-Zustimmungsbildschirm“: Typ **Extern**, App-Name „Tagwerk“, deine E-Mail eintragen.
+   Unter „Bereiche“ `.../auth/calendar.events` hinzufügen. Solange die App im Status „Test“ ist,
+   können sich nur eingetragene **Testnutzer** (bis 100) verbinden, also dich und deine Kunden dort eintragen.
+4. „Anmeldedaten“ → „Anmeldedaten erstellen“ → **OAuth-Client-ID** → Typ „Webanwendung“.
+   Bei „Autorisierte JavaScript-Quellen“ `https://splansch.github.io` eintragen und speichern.
+5. Die angezeigte Client-ID (endet auf `.apps.googleusercontent.com`) in `index.html` bei
+   `const GOOGLE_CLIENT_ID = ''` eintragen. Sie ist nicht geheim.
+
+Google-Termine werden nur auf dem Gerät angezeigt und nicht in Tagwerk gespeichert oder hochgeladen.
+Für sehr viele Kunden muss die App bei Google überprüft werden, sonst zeigt Google den Hinweis „App nicht überprüft“.

@@ -8,8 +8,8 @@ Wie bei Tintenheft und LernPilot: Jede Person meldet sich mit Name und Code an, 
 Die Codes liegen im Supabase-Projekt von Tintenheft (eigene Tabellen mit `tw_` am Anfang).
 
 **Einmalig einrichten:** In Supabase „SQL Editor“ → „New query“ öffnen, den Inhalt von
-[`supabase/tagwerk.sql`](supabase/tagwerk.sql) einfügen, beim Abschnitt „Admin-Code festlegen“ `DEIN-ADMIN-CODE`
-durch deinen Admin-Code ersetzen und „Run“ drücken.
+[`supabase/tagwerk.sql`](supabase/tagwerk.sql) einfügen und „Run“ drücken. Der Admin-Code von Tintenheft und LernPilot
+gilt automatisch (er wird aus der LernPilot-Tabelle übernommen), du musst ihn nicht eintragen.
 
 Danach in Tagwerk mit deinem Namen und dem Admin-Code anmelden. Unter Einstellungen → „Codes verwalten“ erstellst
 du Codes für andere, siehst ihre Aktivität und Vorschläge und kannst einen Code für ein neues Gerät freigeben.

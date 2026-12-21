@@ -1,7 +1,7 @@
 -- Tagwerk: Konten mit Einmal-Codes (ein Code gilt nur auf einem Gerät)
 -- So geht's: Supabase öffnen -> "SQL Editor" -> "New query" -> dieses Skript einfügen.
--- WICHTIG: Ersetze unten beim Abschnitt „Admin-Code festlegen“ DEIN-ADMIN-CODE durch deinen Admin-Code
--- (derselbe wie bei Tintenheft). Dann auf "Run" drücken. Das Skript darf mehrmals laufen.
+-- Dann auf "Run" drücken. Der Admin-Code von Tintenheft und LernPilot gilt automatisch auch hier.
+-- Das Skript darf mehrmals laufen.
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -35,9 +35,19 @@ set search_path = public, extensions as
 $$ select encode(extensions.digest('tagwerk|' || public.tw_norm(t), 'sha256'), 'hex') $$;
 create or replace function public.tw_name_id(t text) returns text language sql immutable as
 $$ select lower(regexp_replace(trim(coalesce(t,'')), '\s+', ' ', 'g')) $$;
-create or replace function public.tw_is_admin(p_admin text) returns boolean language sql stable security definer
-set search_path = public, extensions as
-$$ select exists(select 1 from public.tw_settings where admin_hash = public.tw_hash(p_admin)) $$;
+-- Admin: derselbe Admin-Code wie bei Tintenheft und LernPilot. Er wird aus LernPilot übernommen (Tabelle lp_settings),
+-- deshalb muss er hier nicht noch einmal eingetragen werden.
+create or replace function public.tw_is_admin(p_admin text) returns boolean language plpgsql stable security definer
+set search_path = public, extensions as $$
+begin
+  if coalesce(p_admin,'') = '' then return false; end if;
+  if exists(select 1 from public.tw_settings where admin_hash = public.tw_hash(p_admin)) then return true; end if;
+  if to_regclass('public.lp_settings') is not null then
+    return exists(select 1 from public.lp_settings
+      where admin_hash = encode(extensions.digest('lernpilot|' || public.tw_norm(p_admin), 'sha256'), 'hex'));
+  end if;
+  return false;
+end $$;
 
 -- Code einlösen: ok | ungueltig | name | benutzt
 create or replace function public.tw_redeem(p_code text, p_name text, p_device text) returns text
@@ -128,10 +138,6 @@ revoke execute on function public.tw_is_admin(text) from public, anon, authentic
 grant execute on function public.tw_redeem(text,text,text), public.tw_check(text,text), public.tw_ping(text,text,text,jsonb),
   public.tw_admin_create(text,text), public.tw_admin_list(text), public.tw_admin_reset(text,bigint), public.tw_admin_delete(text,bigint)
   to anon, authenticated;
-
--- Admin-Code festlegen: DEIN-ADMIN-CODE ersetzen (Groß-/Kleinschreibung und Bindestriche sind egal)
-insert into public.tw_settings(id, admin_hash) values (1, public.tw_hash('DEIN-ADMIN-CODE'))
-  on conflict (id) do update set admin_hash = excluded.admin_hash;
 
 -- ===== Vorschläge und Feedback (Teil 2) =====
 create table if not exists public.tw_feedback (

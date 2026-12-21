@@ -44,3 +44,14 @@ speichern, oder einen Termin öffnen und „Zu Google“ tippen (Google öffnet 
 
 Google-Termine werden nur auf dem Gerät angezeigt und nicht in Tagwerk gespeichert oder hochgeladen.
 Für sehr viele Kunden muss die App bei Google überprüft werden, sonst zeigt Google den Hinweis „App nicht überprüft“.
+
+## Weniger eintragen
+
+- **Kontoauszug importieren:** Finanzen → „Kontoauszug“. CSV aus dem Online-Banking (Sparkasse, Volksbank, ING, DKB,
+  Commerzbank, N26, comdirect, PayPal …). Kategorien werden automatisch erkannt, doppelte Buchungen übersprungen.
+  Ändert man eine Kategorie, merkt sich Tagwerk das für diesen Händler.
+- **Schnelleingabe:** Auf + tippen und z. B. „Bäcker 4,50“, „Zahnarzt morgen 15 Uhr“ oder „Milch kaufen“ schreiben.
+- **Apple Kurzbefehle / Apple Pay:** Einstellungen → Anbindungen. Links wie
+  `https://splansch.github.io/Tagwerk/?neu=ausgabe&betrag=4,50&text=Bäcker` tragen direkt ein
+  (`neu` = ausgabe, einnahme, termin, aufgabe, notiz; optional `kat`, `datum`, `zeit`, `bis`, `ort`, `liste`).
+- **Abos und Verträge** werden aus den Buchungen erkannt, **Sparziele** mit Einzahlungen.

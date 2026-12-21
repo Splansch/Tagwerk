@@ -259,6 +259,7 @@ details.acc summary{cursor:pointer;font-weight:500} details.acc p{margin:6px 0;f
   .day{min-height:52px;padding:4px} .day .ev{display:none} .evdots{display:flex}
   .week{grid-template-columns:1fr} .week .col{min-height:0}
   .pagehead .actions{margin-left:0}
+  .toast{bottom:calc(96px + var(--safe-b))}
 }
 @media (max-width:520px){ .habit{flex-wrap:wrap} .habit .hdays{width:100%;justify-content:space-between;margin-left:0} .hdlabels{display:none!important} .g2{grid-template-columns:1fr} .modal .two{grid-template-columns:1fr} .kpi .val{font-size:21px} .hd{width:26px;height:26px} }
 .mobbrand{display:none;align-items:center;gap:10px}
@@ -319,6 +320,7 @@ details.acc summary{cursor:pointer;font-weight:500} details.acc p{margin:6px 0;f
 .shifting{transition:transform .28s var(--ease)!important}
 body.dragmode{user-select:none;-webkit-user-select:none}
 /* 13 Rückgängig */
+.toast.undo span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toast.undo{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 18px;overflow:hidden}
 .toast.undo button{background:var(--rail-ink);color:var(--rail);padding:6px 14px;font-size:13px}
 .toast .tbar{position:absolute;left:0;bottom:0;height:3px;background:var(--accent2);animation:tbar 5s linear forwards}
@@ -366,7 +368,7 @@ body.dragmode{user-select:none;-webkit-user-select:none}
    Tagwerk – persönliches Dashboard für Finanzen, Kalender und Alltag
    Konten mit Einmal-Codes wie bei Tintenheft und LernPilot.
    ===================================================================== */
-const TW_VERSION = '1.2';
+const TW_VERSION = '1.3';
 
 /* ---------- Kleinkram ---------- */
 const ICONS = {
@@ -442,7 +444,7 @@ const CATS = {
 const EVCATS=[['Termin','#f08cc4'],['Schule/Arbeit','#60a5fa'],['Sport','#6fd49b'],['Freunde','#f5c26b'],['Familie','#c084fc'],['Wichtig','#ff7a7a']];
 const catOf=(typ,k)=>(CATS[typ==='ein'?'einnahme':'ausgabe'].find(c=>c[0]===k))||['Sonstiges','📦','#94a3b8'];
 const evColor=k=>k==='Google'?'#5b9bff':(EVCATS.find(c=>c[0]===k)||EVCATS[0])[1];
-function blank(){ return {v:1,tx:[],events:[],tasks:[],notes:[],habits:[],budget:800,start:0,onboarded:false}; }
+function blank(){ return {v:1,tx:[],events:[],tasks:[],notes:[],habits:[],goals:[],rules:{},budget:800,start:0,onboarded:false}; }
 let state=blank();
 function load(){ try{ const d=JSON.parse(localStorage.getItem(storeKey)); return d?{...blank(),...d}:blank(); }catch(e){ return blank(); } }
 function save(){ try{ localStorage.setItem(storeKey,JSON.stringify(state)); }catch(e){ toast('Speicher voll'); } }
@@ -595,7 +597,12 @@ function moreMenu(){
 }
 function quickAdd(){
   if(document.querySelector('.morph.open')){ closeModal(); return; }
-  modal(`<h2>Was möchtest du eintragen?</h2><div class="grid g2" style="margin-top:14px">
+  const favs=favorites();
+  modal(`<h2>Was möchtest du eintragen?</h2>
+    <div style="position:relative;margin-top:10px"><input id="smart" placeholder="z. B. „Bäcker 4,50“, „Zahnarzt morgen 15 Uhr“, „Milch kaufen“" oninput="smartPreview()" onkeydown="if(event.key==='Enter')smartSave()" autocomplete="off"></div>
+    <div id="smartprev" class="hint" style="min-height:30px;margin:8px 2px 0"></div>
+    ${favs.length?`<label style="margin-top:10px">Schnell nochmal (heute)</label><div class="chips">${favs.map((f,i)=>`<button class="chip" onclick="favAdd(${i})">${catOf(f.typ,f.kat)[1]} ${esc(f.text)} · ${eur(f.betrag)}</button>`).join('')}</div>`:''}
+    <div class="grid g2" style="margin-top:16px">
     ${[['Ausgabe','money',"editTx(null,'aus')"],['Einnahme','wallet',"editTx(null,'ein')"],['Termin','cal','editEvent()'],['Aufgabe','tasks','editTask()'],['Notiz','note','editNote()'],['Gewohnheit','habit','editHabit()']].map(([n,i,f])=>`<button class="ghost" style="border-radius:16px;padding:16px;justify-content:flex-start" onclick="${f}">${ic(i)}${n}</button>`).join('')}
   </div>`);
   document.querySelectorAll('.morph').forEach(b=>b.classList.add('open'));
@@ -713,7 +720,7 @@ function vFinance(){
   const budget=state.budget||0, chartVals=ui.chart==='einnahmen'?sums.map(s=>s.ein):sums.map(s=>s.aus);
   return `<div class="pagehead rise"><div><h1>Finanzen</h1><div class="sub">Einnahmen, Ausgaben und Budget · ${MONTHS[+m.slice(5)-1]} ${m.slice(0,4)}</div></div>
     <div class="actions"><div class="row" style="gap:4px"><button class="ghost icon" onclick="ui.finMonth=monthShift(ui.finMonth,-1);go('finanzen',-1)">${ic('left')}</button><button class="ghost small" onclick="ui.finMonth=ym(todayISO());go('finanzen')">Heute</button><button class="ghost icon" onclick="ui.finMonth=monthShift(ui.finMonth,1);go('finanzen',1)">${ic('right')}</button></div>
-    <button class="ghost" onclick="exportCSV()">${ic('dl')}CSV</button><button onclick="editTx(null,'aus')">${ic('plus')}Buchung</button></div></div>
+    <button class="ghost" onclick="importModal()">${ic('ul')}Kontoauszug</button><button class="ghost" onclick="exportCSV()">${ic('dl')}CSV</button><button onclick="editTx(null,'aus')">${ic('plus')}Buchung</button></div></div>
   <div class="grid g4">
     ${fkpi(1,'up','Einnahmen',ms.ein,'diesen Monat')}
     ${fkpi(2,'down','Ausgaben',ms.aus,budget?`${Math.round(ms.aus/budget*100)} % vom Budget`:'diesen Monat')}
@@ -729,6 +736,7 @@ function vFinance(){
       <div class="list" style="margin-top:10px">${cats.slice(0,5).map(([k,v])=>{ const c=catOf('aus',k); return `<div class="li" style="padding:6px 2px"><span class="dot" style="background:${c[2]}"></span><span class="grow" style="font-size:13px">${c[1]} ${esc(k)}</span><span class="amt" style="font-size:13px">${eur(v,0)}</span><span class="hint" style="width:38px;text-align:right">${Math.round(v/ms.aus*100)}%</span></div>`; }).join('')}</div>`:`<div class="empty">Noch keine Ausgaben in diesem Monat.</div>`}
       <div class="row between" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><span class="hint">Monatsbudget: <b style="color:var(--ink)">${eur(budget,0)}</b></span><button class="ghost xbtn" onclick="editBudget()">${ic('edit')}<span>Budget ändern</span></button></div></div>
   </div>
+  ${financeExtras()}
   <div class="card rise" style="--d:7;margin-top:14px"><div class="row between"><h3>Buchungen</h3>
     <div class="row">${seg([['alle','Alle'],['aus','Ausgaben'],['ein','Einnahmen'],['fix','Monatlich']],ui.finFilter,"ui.finFilter")}${seg([['datum','Datum'],['betrag','Betrag']],ui.finSort,"ui.finSort")}</div></div>
     <div class="list" style="margin-top:8px">${list.map(txRow).join('')||`<div class="empty">Keine Buchungen. Tippe auf „Buchung“, um anzufangen.</div>`}</div></div>`;
@@ -741,18 +749,19 @@ function editTx(id,typ){
     <div class="seg" style="margin-top:6px" id="txseg"><div class="segpill"></div><button class="${cur==='aus'?'on':''}" onclick="txType('aus')">Ausgabe</button><button class="${cur==='ein'?'on':''}" onclick="txType('ein')">Einnahme</button></div>
     <div class="fields"><div class="two"><div><label>Betrag in €</label><input id="t_betrag" inputmode="decimal" value="${t.betrag!==''?String(t.betrag).replace('.',','):''}" placeholder="0,00"></div><div><label>Datum</label><input id="t_datum" type="date" value="${t.datum}"></div></div>
     <div><label>Kategorie</label><div class="chips" id="t_kats"></div></div>
-    <div><label>Beschreibung</label><input id="t_text" value="${esc(t.text)}" placeholder="z. B. Einkauf Rewe"></div>
+    <div><label>Beschreibung</label><input id="t_text" value="${esc(t.text)}" placeholder="z. B. Einkauf Rewe" oninput="if(!_tx.manual){ const k=guessCat(this.value,_tx.typ); if(k&&k!==_tx.kat){ _tx.kat=k; drawKats(); } }"></div>
     <label class="row" style="gap:8px;margin:0;font-size:13.5px;color:var(--ink)"><input type="checkbox" id="t_mon" ${t.monatlich?'checked':''}> Jeden Monat wiederholen (Miete, Abo, Gehalt …)</label></div>
     <div class="row between"><div>${id?`<button class="danger" onclick="delTx('${id}')">${ic('trash')}Löschen</button>`:''}</div><div class="row"><button class="ghost" onclick="closeModal()">Abbrechen</button><button onclick="saveTx('${id||''}')">Speichern</button></div></div>`);
   window._tx={typ:cur,kat:t.kat}; drawKats(); requestAnimationFrame(()=>segPill($('txseg')));
 }
 function txType(k){ _tx.typ=k; _tx.kat=CATS[k==='ein'?'einnahme':'ausgabe'][0][0]; document.querySelectorAll('#txseg button').forEach((b,i)=>b.classList.toggle('on',(i===0)===(k==='aus'))); segPill($('txseg')); drawKats(); }
-function drawKats(){ $('t_kats').innerHTML=CATS[_tx.typ==='ein'?'einnahme':'ausgabe'].map(c=>`<button class="chip ${_tx.kat===c[0]?'on':''}" onclick="_tx.kat='${c[0]}';drawKats()">${c[1]} ${c[0]}</button>`).join(''); }
+function drawKats(){ $('t_kats').innerHTML=CATS[_tx.typ==='ein'?'einnahme':'ausgabe'].map(c=>`<button class="chip ${_tx.kat===c[0]?'on':''}" onclick="_tx.kat='${c[0]}';_tx.manual=true;drawKats()">${c[1]} ${c[0]}</button>`).join(''); }
 function saveTx(id){
   const betrag=parseFloat(($('t_betrag').value||'').replace(/\./g,'').replace(',','.'));
   if(!(betrag>0)) return toast('Bitte einen Betrag eingeben');
   const d={typ:_tx.typ,kat:_tx.kat,betrag:Math.round(betrag*100)/100,datum:$('t_datum').value||todayISO(),text:$('t_text').value.trim(),monatlich:$('t_mon').checked};
   if(id) Object.assign(state.tx.find(x=>x.id===id),d); else { const nid=uid(); ui.added=nid; state.tx.push({id:nid,...d}); }
+  learnRule(d.text,d.typ,d.kat);
   save(); closeModal(); rerender(); track('buchung'); toast(id?'Gespeichert':d.typ==='ein'?'Einnahme eingetragen':'Ausgabe eingetragen');
 }
 function delTx(id){ const t=state.tx.find(x=>x.id===id); if(t?.monatlich && confirm('Nur ab diesem Monat beenden? (OK = ab jetzt nicht mehr wiederholen, Abbrechen = ganz löschen)')){ const old=t.bis; t.bis=monthShift(ym(todayISO()),-1); save(); closeModal(); rerender(); toast('Wiederholung beendet',()=>{ t.bis=old; save(); rerender(); }); } else removeItem('tx',id,'Buchung'); }
@@ -982,6 +991,8 @@ function vSettings(){
     <div class="card rise" style="--d:3;grid-column:1/-1"><h3>${ic('palette')}Aussehen</h3><div class="cardsub">Wähle deine Farbe. Der Wechsel breitet sich von deinem Finger aus.</div>${lookControls()}</div>
     ${a?.admin?`<div class="card rise" style="--d:3"><h3>${ic('key')}Verwaltung</h3><div class="cardsub">Codes für andere erstellen und Vorschläge lesen</div><div class="row"><button onclick="adminModal()">${ic('key')}Codes verwalten</button><span class="hint" id="fbcount"></span></div></div>`
       :`<div class="card rise" style="--d:3"><h3>${ic('chat')}Vorschlag senden</h3><div class="cardsub">Fehlt dir etwas oder klemmt etwas? Schreib Jannis.</div><button onclick="feedbackModal()">${ic('chat')}Vorschlag senden</button></div>`}
+    <div class="card rise" style="--d:4;grid-column:1/-1"><h3>${ic('refresh')}Anbindungen: weniger selbst eintragen</h3><div class="cardsub">Lass andere Apps für dich eintragen.</div>
+      <div class="row"><button class="ghost" onclick="importModal()">${ic('ul')}Kontoauszug importieren</button><button class="ghost" onclick="shortcutsModal()">${ic('star')}Apple Kurzbefehle & Apple Pay</button><button class="ghost" onclick="googleModal()">${gIcon()}Google Kalender</button></div></div>
     <div class="card rise" style="--d:4"><h3>${gIcon()}Google Kalender</h3><div class="cardsub">${G.token?`Verbunden${G.email?' als '+esc(G.email):''}. Deine Google-Termine erscheinen im Kalender.`:'Google-Termine in Tagwerk sehen und Termine direkt in Google eintragen.'}</div><button class="ghost" onclick="googleModal()">${gIcon()}${G.token?'Verwalten':'Verbinden oder exportieren'}</button></div>
     <div class="card rise" style="--d:4"><h3>Als App auf dem Home-Bildschirm</h3><div class="cardsub">iPhone und iPad: In Safari auf Teilen tippen, dann „Zum Home-Bildschirm“. Tagwerk startet dann im Vollbild und funktioniert auch ohne Internet.</div>
       <p class="hint" style="margin:0">Datenschutz: Jannis sieht als Betreiber nur, wann du Tagwerk zuletzt benutzt hast, welche Version du hast und wie viele Einträge du angelegt hast. Deine Inhalte (Beträge, Termine, Notizen) sind verschlüsselt und für niemanden sonst lesbar.</p></div>
@@ -1048,7 +1059,7 @@ function enter(a,animate){
   const doIt=()=>{
     showApp(true); const app=document.querySelector('.app');
     if(animate){ app.classList.add('enter'); setTimeout(()=>app.classList.remove('enter'),1000); }
-    renderNav(); render(); track('geoeffnet'); cloudPull(a);
+    renderNav(); render(); track('geoeffnet'); cloudPull(a); setTimeout(handleLink,300);
     if(!a.admin) recheck(a); else fbCount();
     if(!state.onboarded){ state.onboarded=true; save(); if(!state.tx.length&&!state.events.length) setTimeout(welcome,700); }
   };
@@ -1230,6 +1241,230 @@ async function logoutDevice(){
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&currentAcc&&cloudReady&&cloudTimer){ clearTimeout(cloudTimer); cloudPush(); } });
 
 
+
+
+/* =====================================================================
+   Weniger eintragen: automatische Kategorien, Kontoauszug-Import, Schnelleingabe,
+   Apple Kurzbefehle / Apple Pay, Favoriten, Abo-Erkennung, Sparziele
+   ===================================================================== */
+const KEYWORDS={
+  aus:[['Lebensmittel',/rewe|edeka|aldi|lidl|netto|penny|kaufland|norma|real |tegut|globus|bäcker|baecker|backhaus|bäckerei|metzger|supermarkt|einkauf|lebensmittel|denns|alnatura|flink|gorillas|wolt market/],
+       ['Mobilität',/deutsche bahn|db vertrieb|db fernverkehr|\bdb\b|bvg|mvg|hvv|vrr|rmv|kvb|üstra|tankstelle|aral|shell|esso|\bjet\b|total energies|uber|bolt|free now|flixbus|deutschlandticket|tier|lime|parken|parkhaus|sixt|share now|miles/],
+       ['Abos',/netflix|spotify|disney|prime video|amazon prime|apple\.com\/bill|apple services|itunes|youtube|icloud|dazn|audible|chatgpt|openai|sky |joyn|rtl\+|crunchyroll|xbox game pass|playstation plus|google one|microsoft 365|adobe/],
+       ['Wohnen',/miete|nebenkosten|hausverwaltung|strom|stadtwerke|gasag|eon|e\.on|vattenfall|enbw|vodafone|telekom|\bo2\b|1&1|congstar|rundfunk|ard zdf|gez|internet|kabel|wohnung|ikea/],
+       ['Shopping',/amazon|zalando|h&m|zara|otto|ebay|mediamarkt|saturn|primark|about you|shein|temu|douglas|thalia|decathlon|snipes|nike|adidas|apple store/],
+       ['Freizeit',/kino|cinemaxx|cineplex|uci|steam|playstation|nintendo|restaurant|mcdonald|burger king|kfc|subway|lieferando|domino|pizza|döner|doener|bar |café|cafe|starbucks|eventim|ticket|bowling|freizeitpark|club/],
+       ['Gesundheit',/apotheke|\bdm\b|dm-drogerie|rossmann|müller|arzt|praxis|zahnarzt|fitness|mcfit|fitx|urban sports|clever fit|krankenkasse|optiker|fielmann/],
+       ['Sparen',/sparplan|depot|trade republic|scalable|tagesgeld|sparkonto|etf|bausparen|sparen/]],
+  ein:[['Gehalt',/gehalt|lohn|bezüge|bezuege|salary|entgelt|ausbildungsvergütung/],['Taschengeld',/taschengeld/],['Nebenjob',/minijob|nebenjob|honorar|rechnung nr/],['Geschenk',/geschenk|geburtstag|weihnachten/]]
+};
+const normKey=t=>String(t||'').toLowerCase().replace(/[0-9]{3,}|[^a-zäöüß ]/g,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,3).join(' ');
+function guessCat(text,typ){
+  const t=String(text||'').toLowerCase(); if(!t.trim()) return null; const ty=typ==='ein'?'ein':'aus';
+  const r=state.rules?.[ty+':'+normKey(t)]; if(r) return r;
+  for(const [k,re] of KEYWORDS[ty]) if(re.test(t)) return k;
+  return null;
+}
+/* Merkt sich, welche Kategorie du einem Händler gibst, und nimmt sie beim nächsten Mal automatisch */
+function learnRule(text,typ,kat){ const k=normKey(text); if(!k||k.length<3) return; state.rules=state.rules||{}; const ty=typ==='ein'?'ein':'aus'; const guess=KEYWORDS[ty].find(([c,re])=>re.test(String(text).toLowerCase())); if(guess&&guess[0]===kat){ delete state.rules[ty+':'+k]; return; } state.rules[ty+':'+k]=kat; }
+
+/* ---------- Kontoauszug-Import (CSV) ---------- */
+function importModal(){
+  modal(`<h2>Kontoauszug importieren</h2><p class="muted" style="margin-top:0">Lade die CSV-Datei aus deinem Online-Banking hoch (Sparkasse, Volksbank, ING, DKB, Commerzbank, N26, comdirect, PayPal …). Tagwerk erkennt die Spalten und sortiert alles automatisch in Kategorien. Doppelte Buchungen werden übersprungen.</p>
+  <label class="row" style="margin:14px 0 0;justify-content:center;border:1.5px dashed var(--line2);border-radius:16px;padding:26px;cursor:pointer;color:var(--ink);font-size:14.5px">${ic('ul')} CSV-Datei auswählen<input type="file" accept=".csv,.txt,text/csv" hidden onchange="readCsv(this.files[0])"></label>
+  <p class="hint" style="margin-top:12px">So bekommst du die Datei: Im Online-Banking beim Konto auf „Umsätze“ → „Export“ oder „Download“ → Format CSV. In der Banking-App geht das oft nur am Computer oder im Browser. Die Datei wird nur auf deinem Gerät gelesen.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ghost" onclick="closeModal()">Abbrechen</button></div>`);
+}
+async function readCsv(f){
+  if(!f) return; const buf=await f.arrayBuffer(); let txt;
+  try{ txt=new TextDecoder('utf-8',{fatal:true}).decode(buf); }catch(e){ txt=new TextDecoder('windows-1252').decode(buf); }
+  try{ const rows=parseBankCsv(txt); if(!rows.length) throw Error('Keine Buchungen gefunden'); importPreview(rows); }
+  catch(e){ toast('Datei nicht erkannt: '+e.message); }
+}
+function splitCsv(text,sep){
+  const out=[]; let row=[], cur='', q=false;
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=c; }
+    else if(c==='"') q=true; else if(c===sep){ row.push(cur); cur=''; } else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(cur); out.push(row); row=[]; cur=''; } else cur+=c; }
+  if(cur||row.length){ row.push(cur); out.push(row); }
+  return out.map(r=>r.map(x=>x.trim()));
+}
+function parseAmount(v){ v=String(v||'').replace(/[€\sEUR]/gi,''); if(!v) return NaN; const neg=/^-|-$|^\(.*\)$/.test(v)||/^−/.test(v); v=v.replace(/[-−()+]/g,'');
+  if(/,\d{1,2}$/.test(v)) v=v.replace(/\./g,'').replace(',','.'); else v=v.replace(/,/g,''); const n=parseFloat(v); return neg?-n:n; }
+function parseDateAny(v){ v=String(v||'').trim(); let m;
+  if(m=v.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/)){ const y=m[3].length===2?'20'+m[3]:m[3]; return y+'-'+pad(+m[2])+'-'+pad(+m[1]); }
+  if(m=v.match(/^(\d{4})-(\d{2})-(\d{2})/)) return m[1]+'-'+m[2]+'-'+m[3];
+  if(m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)) return m[3]+'-'+pad(+m[1])+'-'+pad(+m[2]);
+  return ''; }
+function parseBankCsv(text){
+  const first=text.split(/\r?\n/).slice(0,30).join('\n'), sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':(first.match(/\t/g)||[]).length>5?'\t':',';
+  const rows=splitCsv(text.replace(/^\ufeff/,''),sep).filter(r=>r.some(Boolean));
+  const find=(h,res)=>{ for(const re of res){ const i=h.findIndex(x=>re.test(x.toLowerCase())); if(i>=0) return i; } return -1; };
+  let hi=-1, col;
+  for(let i=0;i<Math.min(rows.length,40);i++){ const h=rows[i];
+    const d=find(h,[/^buchungstag$|^buchungsdatum$|^buchung$/,/^datum$|^date$|^booking date$/,/\bdatum\b|\bdate\b|buchungstag|valuta|wertstellung/]);
+    const a=find(h,[/^betrag \(eur\)$|^betrag$|^amount|^amount \(eur\)$/,/^brutto$/,/\bbetrag\b|^umsatz$|amount/]);
+    if(h.length>=3&&d>=0&&a>=0&&!/saldo/i.test(h[a])){ hi=i; col={d,a,
+      p:find(h,[/beg(ü|ue)nstigter|zahlungsempf(ä|ae)nger|empf(ä|ae)nger|^name$|payee|partner name|^partner|gegenkonto.*name|auftraggeber|zahlungspflichtige|^name des/]),
+      z:find(h,[/verwendungszweck|^zweck|payment reference|reference|betreff|^beschreibung$|description|^info/]),
+      t:find(h,[/buchungstext|umsatzart|^typ$|transaction type|vorgang/]),
+      soll:find(h,[/^soll|^belastung|ausgang/]), haben:find(h,[/^haben|^gutschrift|eingang/])}; break; } }
+  if(hi<0) throw Error('Spalten für Datum und Betrag nicht gefunden');
+  const out=[];
+  for(const r of rows.slice(hi+1)){
+    const datum=parseDateAny(r[col.d]); let amt=parseAmount(r[col.a]);
+    if(isNaN(amt)&&col.soll>=0){ const so=parseAmount(r[col.soll]), ha=parseAmount(r[col.haben]); amt=!isNaN(ha)&&ha?Math.abs(ha):!isNaN(so)?-Math.abs(so):NaN; }
+    if(!datum||isNaN(amt)||!amt) continue;
+    const payee=col.p>=0?r[col.p]:'', zweck=col.z>=0?r[col.z]:'', art=col.t>=0?r[col.t]:'';
+    let text=(payee||zweck||art).replace(/\s+/g,' ').slice(0,60);
+    const typ=amt>0?'ein':'aus', all=[payee,zweck,art].join(' ');
+    out.push({datum,betrag:Math.round(Math.abs(amt)*100)/100,typ,text,kat:guessCat(all,typ)||(typ==='ein'?'Sonstiges':'Sonstiges'),info:zweck.slice(0,90)});
+  }
+  return out;
+}
+let _imp=[];
+function importPreview(rows){
+  const key=t=>t.datum+'|'+t.typ+'|'+t.betrag.toFixed(2)+'|'+normKey(t.text);
+  const have=new Set(state.tx.map(key));
+  _imp=rows.map(r=>({...r,dup:have.has(key(r)),on:!have.has(key(r))}));
+  const n=_imp.filter(r=>r.on).length;
+  modal(`<h2>${n} neue Buchungen gefunden</h2><p class="muted" style="margin-top:0">${_imp.length-n?(_imp.length-n)+' sind schon in Tagwerk und werden übersprungen. ':''}Prüfe die Kategorien, dann „Importieren“.</p>
+  <div class="list" style="max-height:48vh;overflow:auto;margin:6px -6px;padding:0 6px">${_imp.map((r,i)=>`<div class="li" style="${r.dup?'opacity:.45':''}"><input type="checkbox" ${r.on?'checked':''} onchange="_imp[${i}].on=this.checked;impCount()" style="width:18px;height:18px">
+    <div class="grow"><div class="t">${esc(r.text||'(ohne Text)')}</div><div class="s">${fmtDate(r.datum)}${r.dup?' · schon vorhanden':''}</div></div>
+    <select style="width:auto;padding:5px 8px;font-size:13px" onchange="_imp[${i}].kat=this.value">${CATS[r.typ==='ein'?'einnahme':'ausgabe'].map(c=>`<option ${c[0]===r.kat?'selected':''}>${c[0]}</option>`).join('')}</select>
+    <span class="amt ${r.typ==='ein'?'plus':''}" style="min-width:86px;text-align:right">${r.typ==='ein'?'+':'−'}${eur(r.betrag)}</span></div>`).join('')}</div>
+  <div class="row between" style="margin-top:14px"><span class="hint" id="impn"></span><div class="row"><button class="ghost" onclick="closeModal()">Abbrechen</button><button id="impgo" onclick="doImport()">Importieren</button></div></div>`);
+  impCount();
+}
+function impCount(){ const n=_imp.filter(r=>r.on).length; $('impn').textContent=n+' ausgewählt'; $('impgo').disabled=!n; }
+function doImport(){
+  const add=_imp.filter(r=>r.on).map(r=>({id:uid(),typ:r.typ,kat:r.kat,betrag:r.betrag,datum:r.datum,text:r.text,monatlich:false,import:true}));
+  add.forEach(t=>{ const g=guessCat(t.text,t.typ); if(g!==t.kat) learnRule(t.text,t.typ,t.kat); });
+  state.tx.push(...add); save(); closeModal(); const last=add.map(t=>t.datum).sort().pop(); if(last) ui.finMonth=ym(last);
+  track('buchung'); go('finanzen'); toast(add.length+' Buchungen importiert',()=>{ const ids=new Set(add.map(t=>t.id)); state.tx=state.tx.filter(t=>!ids.has(t.id)); save(); rerender(); });
+}
+
+/* ---------- Schnelleingabe in normaler Sprache ---------- */
+const WDN=['sonntag','montag','dienstag','mittwoch','donnerstag','freitag','samstag'];
+function smartParse(raw){
+  let t=' '+raw.trim()+' ', low=t.toLowerCase(), datum='', zeit='', ende='';
+  const cut=re=>{ t=t.replace(re,' '); low=t.toLowerCase(); };
+  let m;
+  if(/\bübermorgen\b/.test(low)){ datum=addDays(todayISO(),2); cut(/übermorgen/i); }
+  else if(/\bmorgen\b/.test(low)){ datum=addDays(todayISO(),1); cut(/\bmorgen\b/i); }
+  else if(/\bheute\b/.test(low)){ datum=todayISO(); cut(/\bheute\b/i); }
+  if(!datum&&(m=low.match(/\b(am |nächsten |naechsten |kommenden )?(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/))){ const w=WDN.indexOf(m[2]); let d=todayISO(); for(let i=1;i<=7;i++){ d=addDays(todayISO(),i); if(parse(d).getDay()===w) break; } datum=d; cut(new RegExp('\\b(am |nächsten |naechsten |kommenden )?'+m[2]+'\\b','i')); }
+  if(!datum&&(m=low.match(/\b(am )?(\d{1,2})\.(\d{1,2})\.(\d{2,4})?/))){ const y=m[4]?(m[4].length===2?'20'+m[4]:m[4]):new Date().getFullYear(); datum=y+'-'+pad(+m[3])+'-'+pad(+m[2]); if(!m[4]&&datum<todayISO()) datum=(+y+1)+datum.slice(4); cut(m[0].startsWith('am')?/\bam \d{1,2}\.\d{1,2}\.(\d{2,4})?/i:/\b\d{1,2}\.\d{1,2}\.(\d{2,4})?/); }
+  if(m=low.match(/\b(um |ab )?(\d{1,2})[:.](\d{2})( uhr)?\b(\s*(-|bis)\s*(\d{1,2})([:.](\d{2}))?( uhr)?)?/)){ if(+m[2]<24){ zeit=pad(+m[2])+':'+m[3]; if(m[7]) ende=pad(+m[7])+':'+(m[9]||'00'); cut(m[0].trim()?new RegExp(m[0].trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i'):/$^/); } }
+  else if(m=low.match(/\b(um )?(\d{1,2}) uhr\b/)){ zeit=pad(+m[2])+':00'; cut(new RegExp(m[0].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i')); }
+  let betrag=0;
+  if(!zeit&&(m=t.match(/(^|\s)([+-]?)(\d{1,6}(?:[.,]\d{1,2})?)\s*(€|eur|euro)?(?=\s|$)/i))&&(m[4]||/[.,]\d{1,2}$/.test(m[3])||!datum)){ betrag=parseAmount(m[3]); if(m[2]==='+') betrag=-betrag; t=t.replace(m[0],' '); low=t.toLowerCase(); }
+  let text=t.replace(/\s+/g,' ').trim().replace(/^(für|fuer|bei)\s+/i,'');
+  if(datum||zeit) text=text.replace(/(^|\s)(bis|am|um|ab)(?=\s|$)/gi,' ').replace(/\s+/g,' ').trim();
+  if(betrag){ const ein=betrag<0||/\b(gehalt|lohn|bekommen|einnahme|taschengeld|zurück|erstattung)\b/i.test(text); text=text.replace(/\b(bekommen|einnahme)\b/i,'').trim();
+    const typ=ein?'ein':'aus'; return {art:'tx',typ,betrag:Math.abs(betrag),text:text||(ein?'Einnahme':'Ausgabe'),kat:guessCat(text,typ)||(ein?'Sonstiges':'Sonstiges'),datum:datum||todayISO()}; }
+  if(zeit||(datum&&!/\b(kaufen|erledigen|machen|anrufen|bezahlen|abgeben|schreiben|lernen|putzen|aufräumen)\b/i.test(text))) return {art:'event',titel:text||'Termin',datum:datum||todayISO(),start:zeit,ende};
+  return text?{art:'task',text:text.replace(/^bis\s+/i,''),faellig:datum}:null;
+}
+function smartPreview(){
+  const r=smartParse($('smart').value), el=$('smartprev'); if(!el) return;
+  if(!r){ el.innerHTML=''; return; }
+  el.innerHTML=r.art==='tx'?`${catOf(r.typ,r.kat)[1]} <b style="color:var(--ink)">${r.typ==='ein'?'Einnahme':'Ausgabe'} ${eur(r.betrag)}</b> · ${esc(r.text)} · ${esc(r.kat)}${r.datum!==todayISO()?' · '+fmtDate(r.datum):''} · Enter zum Speichern`
+    :r.art==='event'?`${ic('cal')} <b style="color:var(--ink)">Termin</b> · ${esc(r.titel)} · ${fmtDate(r.datum)}${r.start?' · '+r.start+(r.ende?'–'+r.ende:''):''} · Enter zum Speichern`
+    :`${ic('tasks')} <b style="color:var(--ink)">Aufgabe</b> · ${esc(r.text)}${r.faellig?' · bis '+fmtDate(r.faellig):''} · Enter zum Speichern`;
+}
+function smartSave(){
+  const r=smartParse($('smart').value); if(!r) return; const nid=uid(); ui.added=nid;
+  if(r.art==='tx'){ state.tx.push({id:nid,typ:r.typ,kat:r.kat,betrag:Math.round(r.betrag*100)/100,datum:r.datum,text:r.text,monatlich:false}); track('buchung'); }
+  else if(r.art==='event'){ state.events.push({id:nid,titel:r.titel,datum:r.datum,start:r.start,ende:r.ende,kat:'Termin',ort:'',notiz:'',wdh:''}); track('termin'); }
+  else { state.tasks.push({id:nid,text:r.text,faellig:r.faellig||'',prio:1,done:false,liste:'',pos:-Date.now()}); track('aufgabe'); }
+  save(); closeModal(); rerender(); toast(r.art==='tx'?'Eingetragen: '+eur(r.betrag):r.art==='event'?'Termin eingetragen':'Aufgabe eingetragen',()=>{ removeItem(r.art==='tx'?'tx':r.art==='event'?'events':'tasks',nid,'Eintrag'); });
+}
+
+/* ---------- Favoriten: was du oft einträgst, mit einem Tipp nochmal ---------- */
+function favorites(){
+  const c={}; state.tx.filter(t=>!t.monatlich&&!t.import).forEach(t=>{ const k=t.typ+'|'+t.kat+'|'+t.betrag+'|'+t.text.toLowerCase(); (c[k]=c[k]||{n:0,t}).n++; });
+  const seen=new Set(); return Object.values(c).filter(x=>x.n>=2).sort((a,b)=>b.n-a.n).filter(x=>{ const k=x.t.text.toLowerCase(); if(seen.has(k)) return false; seen.add(k); return true; }).slice(0,6).map(x=>x.t);
+}
+function favAdd(i){ const f=favorites()[i]; if(!f) return; const nid=uid(); ui.added=nid; state.tx.push({id:nid,typ:f.typ,kat:f.kat,betrag:f.betrag,datum:todayISO(),text:f.text,monatlich:false}); save(); closeModal(); rerender(); track('buchung'); toast(f.text+' eingetragen',()=>removeItem('tx',nid,'Buchung')); }
+
+/* ---------- Abo-Erkennung und Sparziele (Finanzen) ---------- */
+function detectRecurring(){
+  const g={}; state.tx.filter(t=>t.typ!=='ein'&&!t.monatlich).forEach(t=>{ const k=normKey(t.text); if(k.length<3) return; (g[k]=g[k]||[]).push(t); });
+  const out=[];
+  for(const [k,l] of Object.entries(g)){ const months=[...new Set(l.map(t=>ym(t.datum)))].sort(); if(months.length<3) continue;
+    const recent=months.filter(m=>m>=monthShift(ym(todayISO()),-4)); if(recent.length<2) continue;
+    const amts=l.map(t=>t.betrag), avg=amts.reduce((a,b)=>a+b,0)/amts.length; if(amts.some(a=>Math.abs(a-avg)>avg*.2)) continue;
+    if(l.length>months.length*1.5) continue;
+    const last=l.sort((a,b)=>b.datum.localeCompare(a.datum))[0]; out.push({text:last.text,kat:last.kat,betrag:Math.round(avg*100)/100,tag:+last.datum.slice(8),last:last.datum}); }
+  state.tx.filter(t=>t.monatlich&&t.typ!=='ein'&&!(t.bis&&t.bis<ym(todayISO()))).forEach(t=>out.push({text:t.text||t.kat,kat:t.kat,betrag:t.betrag,tag:+t.datum.slice(8),fest:true}));
+  return out.sort((a,b)=>b.betrag-a.betrag);
+}
+function financeExtras(){
+  const rec=detectRecurring(), goals=state.goals||[], total=rec.reduce((s,r)=>s+r.betrag,0);
+  return `<div class="grid g2" style="margin-top:14px">
+    <div class="card rise" style="--d:6"><div class="row between"><div><h3>${ic('repeat')}Abos und Verträge</h3><div class="cardsub">${rec.length?`${rec.length} wiederkehrende Zahlungen · ${eur(total)} im Monat · ${eur(total*12,0)} im Jahr`:'Werden automatisch aus deinen Buchungen erkannt'}</div></div></div>
+      <div class="list">${rec.slice(0,6).map(r=>`<div class="li"><span class="catico" style="background:${catOf('aus',r.kat)[2]}22">${catOf('aus',r.kat)[1]}</span><div class="grow"><div class="t">${esc(r.text)}</div><div class="s">${r.fest?'monatlich eingetragen':'erkannt'} · etwa am ${r.tag}.</div></div><span class="amt">${eur(r.betrag)}</span></div>`).join('')||'<div class="empty">Noch nichts erkannt. Importiere ein paar Monate Kontoauszug, dann findet Tagwerk Abos wie Netflix oder Handyvertrag von selbst.</div>'}</div></div>
+    <div class="card rise" style="--d:6"><div class="row between"><div><h3>${ic('star')}Sparziele</h3><div class="cardsub">${goals.length?eur(goals.reduce((s,g)=>s+g.gespart,0),0)+' von '+eur(goals.reduce((s,g)=>s+g.ziel,0),0)+' gespart':'Wofür sparst du gerade?'}</div></div><button class="ghost xbtn" onclick="editGoal()">${ic('plus')}<span>Sparziel</span></button></div>
+      <div class="list">${goals.map(g=>{ const p=Math.min(1,g.gespart/g.ziel); return `<div class="li" data-k="${g.id}"><span class="catico" style="background:var(--accent-soft)">${g.icon||'🎯'}</span><div class="grow" style="cursor:pointer" onclick="editGoal('${g.id}')"><div class="row between"><span class="t">${esc(g.name)}</span><span class="hint num">${eur(g.gespart,0)} / ${eur(g.ziel,0)}</span></div><div class="progress" style="margin-top:6px"><span style="width:0" data-w="${p*100}%"></span></div>${g.bis?`<div class="s" style="margin-top:4px">${p>=1?'Geschafft! 🎉':'bis '+MONTHS[+g.bis.slice(5,7)-1]+' '+g.bis.slice(0,4)+' · '+eur(Math.max(0,(g.ziel-g.gespart)/Math.max(1,monthsUntil(g.bis))),0)+' pro Monat'}</div>`:''}</div><button class="ghost small" onclick="payGoal('${g.id}')">${ic('plus')}</button></div>`; }).join('')||'<div class="empty">Lege ein Ziel an, z. B. „Urlaub 800 €“. Einzahlungen werden als Ausgabe „Sparen“ gebucht.</div>'}</div></div>
+  </div>`;
+}
+function monthsUntil(d){ const a=new Date(), b=parse(d); return (b.getFullYear()-a.getFullYear())*12+b.getMonth()-a.getMonth()+1; }
+function editGoal(id){
+  const g=id?state.goals.find(x=>x.id===id):{name:'',ziel:'',gespart:0,bis:'',icon:'🎯'}; window._gi=g.icon||'🎯';
+  modal(`<h2>${id?'Sparziel bearbeiten':'Neues Sparziel'}</h2><div class="fields"><div><label>Wofür?</label><input id="g_n" value="${esc(g.name)}" placeholder="z. B. Urlaub"></div>
+  <div class="two"><div><label>Ziel in €</label><input id="g_z" inputmode="decimal" value="${g.ziel||''}"></div><div><label>Schon gespart</label><input id="g_g" inputmode="decimal" value="${g.gespart||''}"></div></div>
+  <div><label>Bis wann? (optional)</label><input id="g_b" type="month" value="${g.bis?g.bis.slice(0,7):''}"></div>
+  <div><label>Symbol</label><div class="chips" id="g_i"></div></div></div>
+  <div class="row between"><div>${id?`<button class="danger" onclick="removeItem('goals','${id}','Sparziel')">${ic('trash')}Löschen</button>`:''}</div><div class="row"><button class="ghost" onclick="closeModal()">Abbrechen</button><button onclick="saveGoal('${id||''}')">Speichern</button></div></div>`);
+  drawGi();
+}
+function drawGi(){ $('g_i').innerHTML=['🎯','✈️','🚗','📱','🎮','🏠','🎓','💍','🚲','🎁'].map(i=>`<button class="chip ${_gi===i?'on':''}" style="font-size:16px;padding:4px 9px" onclick="_gi='${i}';drawGi()">${i}</button>`).join(''); }
+function saveGoal(id){ const num=v=>parseFloat(String(v||'').replace(/\./g,'').replace(',','.'))||0; const d={name:$('g_n').value.trim(),ziel:num($('g_z').value),gespart:num($('g_g').value),bis:$('g_b').value?$('g_b').value+'-28':'',icon:_gi};
+  if(!d.name||!d.ziel) return toast('Bitte Name und Ziel eingeben'); state.goals=state.goals||[];
+  if(id) Object.assign(state.goals.find(x=>x.id===id),d); else { const nid=uid(); ui.added=nid; state.goals.push({id:nid,...d}); } save(); closeModal(); rerender(); }
+function payGoal(id){ const g=state.goals.find(x=>x.id===id);
+  modal(`<h2>${g.icon} ${esc(g.name)}: einzahlen</h2><div class="fields"><div><label>Betrag in €</label><input id="pg" inputmode="decimal" placeholder="z. B. 50" onkeydown="if(event.key==='Enter')$('pgo').click()"></div>
+  <label class="row" style="gap:8px;margin:0;font-size:13.5px;color:var(--ink)"><input type="checkbox" id="pgtx" checked> Als Ausgabe „Sparen“ buchen</label></div>
+  <div class="row" style="justify-content:flex-end"><button class="ghost" onclick="closeModal()">Abbrechen</button><button id="pgo" onclick="doPay('${id}')">Einzahlen</button></div>`); }
+function doPay(id){ const g=state.goals.find(x=>x.id===id), b=parseFloat(($('pg').value||'').replace(',','.')); if(!(b>0)) return toast('Bitte einen Betrag eingeben');
+  const before=g.gespart; g.gespart=Math.round((g.gespart+b)*100)/100; let tid=null;
+  if($('pgtx').checked){ tid=uid(); state.tx.push({id:tid,typ:'aus',kat:'Sparen',betrag:b,datum:todayISO(),text:'Sparziel '+g.name,monatlich:false}); }
+  save(); closeModal(); rerender(); toast(g.gespart>=g.ziel?'Ziel erreicht! 🎉':eur(b)+' gespart',()=>{ g.gespart=before; if(tid) state.tx=state.tx.filter(t=>t.id!==tid); save(); rerender(); }); }
+
+/* ---------- Apple Kurzbefehle und Apple Pay: Einträge per Link ----------
+   Beispiel: …/Tagwerk/?neu=ausgabe&betrag=4,50&text=Bäcker  (kat, datum, zeit sind optional)
+   neu = ausgabe | einnahme | termin | aufgabe | notiz */
+const PENDING_KEY='tagwerk_link';
+function linkBase(){ return location.origin+location.pathname; }
+function handleLink(){
+  const q=new URLSearchParams(location.search); if(!q.get('neu')){ const p=sessionStorage.getItem(PENDING_KEY); if(!p) return; sessionStorage.removeItem(PENDING_KEY); return applyLink(new URLSearchParams(p)); }
+  history.replaceState(null,'',location.pathname+location.hash);
+  if(!currentAcc){ sessionStorage.setItem(PENDING_KEY,q.toString()); return; }
+  applyLink(q);
+}
+function applyLink(q){
+  const art=(q.get('neu')||'').toLowerCase(), text=(q.get('text')||q.get('haendler')||q.get('händler')||'').trim().slice(0,80), datum=parseDateAny(q.get('datum')||'')||todayISO();
+  const nid=uid(); ui.added=nid; let msg='';
+  if(art==='ausgabe'||art==='einnahme'){ const b=Math.abs(parseAmount(q.get('betrag'))); if(!(b>0)){ toast('Link ohne gültigen Betrag'); return; } const typ=art==='einnahme'?'ein':'aus';
+    state.tx.push({id:nid,typ,kat:q.get('kat')||guessCat(text,typ)||'Sonstiges',betrag:Math.round(b*100)/100,datum,text:text||(typ==='ein'?'Einnahme':'Ausgabe'),monatlich:false}); msg=(typ==='ein'?'Einnahme ':'Ausgabe ')+eur(b)+(text?' · '+text:''); track('buchung'); if(ui.page!=='finanzen') ui.page='finanzen'; }
+  else if(art==='termin'){ state.events.push({id:nid,titel:text||'Termin',datum,start:q.get('zeit')||'',ende:q.get('bis')||'',kat:'Termin',ort:q.get('ort')||'',notiz:'',wdh:''}); msg='Termin eingetragen'; ui.page='kalender'; ui.calSel=datum; ui.calMonth=ym(datum); }
+  else if(art==='aufgabe'){ state.tasks.push({id:nid,text:text||'Aufgabe',faellig:q.get('datum')?datum:'',prio:1,done:false,liste:q.get('liste')||'',pos:-Date.now()}); msg='Aufgabe eingetragen'; ui.page='aufgaben'; }
+  else if(art==='notiz'){ state.notes.push({id:nid,titel:q.get('titel')||'',text:text,farbe:0,am:Date.now()}); msg='Notiz gespeichert'; ui.page='notizen'; }
+  else return;
+  save(); renderNav(); render(); toast(msg+' ✓',()=>{ ['tx','events','tasks','notes'].forEach(k=>state[k]=state[k].filter(x=>x.id!==nid)); save(); rerender(); });
+}
+function shortcutsModal(){
+  const base=linkBase();
+  const ex=[['Apple Pay: jede Zahlung automatisch eintragen',`${base}?neu=ausgabe&betrag=[Betrag]&text=[Händler]`,'Kurzbefehle → Automation → Neue Automation → <b>Wallet</b> → „Wenn ich mit einer Karte bezahle“ → Sofort ausführen. Aktion „URL öffnen“ hinzufügen, den Link unten einfügen und [Betrag] und [Händler] durch die Variablen <b>Betrag</b> und <b>Händler</b> aus „Shortcut-Eingabe“ ersetzen.'],
+    ['Kurzbefehl „Ausgabe eintragen“',`${base}?neu=ausgabe&betrag=[Betrag]&text=[Text]`,'Neuer Kurzbefehl: „Nach Zahl fragen“ (Betrag), „Nach Text fragen“ (Wofür?), dann „URL öffnen“ mit dem Link. Danach zum Home-Bildschirm oder zu Siri hinzufügen („Hey Siri, Ausgabe eintragen“).'],
+    ['Kurzbefehl „Aufgabe merken“',`${base}?neu=aufgabe&text=[Text]`,'„Nach Text fragen“ oder „Diktieren“, dann „URL öffnen“.'],
+    ['Termin',`${base}?neu=termin&text=[Titel]&datum=[TT.MM.JJJJ]&zeit=[HH:MM]`,'Zum Beispiel aus einer Mail oder Notiz heraus.']];
+  modal(`<h2>Mit Apple Kurzbefehlen verbinden</h2><p class="muted" style="margin-top:0">Über diese Links können andere Apps und Apple Kurzbefehle direkt in Tagwerk eintragen. Mit Apple Pay landet so jede Kartenzahlung automatisch in deinen Finanzen, samt Kategorie.</p>
+  ${ex.map(([t,u,h],i)=>`<div class="card tight" style="margin:10px 0"><b>${t}</b><p class="hint" style="margin:6px 0">${h}</p><div class="row" style="flex-wrap:nowrap"><input readonly value="${esc(u)}" style="font-size:12px;padding:7px 10px" onclick="this.select()"><button class="ghost small" onclick="navigator.clipboard?.writeText(${esc(JSON.stringify(u))});toast('Link kopiert')">Kopieren</button></div></div>`).join('')}
+  <p class="hint">Tipp: Tagwerk muss in Safari angemeldet sein. Öffnet der Link die Home-Bildschirm-App nicht, einmal in Safari öffnen und anmelden.</p>
+  <div class="row" style="justify-content:flex-end"><button class="ghost" onclick="closeModal()">Schließen</button></div>`);
+}
 
 /* =====================================================================
    Google Kalender: verbinden (Google-Termine anzeigen, Termine eintragen) oder exportieren

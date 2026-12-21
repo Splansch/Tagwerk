@@ -49,6 +49,9 @@ begin
   return false;
 end $$;
 
+-- Falls eine ältere Version mit dem Platzhalter ausgeführt wurde: Platzhalter entfernen
+delete from public.tw_settings where admin_hash = public.tw_hash('DEIN-ADMIN-CODE');
+
 -- Code einlösen: ok | ungueltig | name | benutzt
 create or replace function public.tw_redeem(p_code text, p_name text, p_device text) returns text
 language plpgsql security definer set search_path = public, extensions as $$

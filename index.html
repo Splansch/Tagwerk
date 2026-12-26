@@ -334,6 +334,7 @@ body.dragmode{user-select:none;-webkit-user-select:none}
 .sw small{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:5px;font-size:11px;color:var(--ink2);white-space:nowrap}
 .sw svg{opacity:0;transition:opacity .2s,transform .35s var(--spring);transform:scale(.5);color:#fff;width:20px;height:20px;stroke-width:3}
 .sw.on svg{opacity:1;transform:none}
+#demobadge{position:fixed;top:calc(6px + var(--safe-t, 0px));left:50%;transform:translateX(-50%);z-index:60;pointer-events:none;background:var(--accent);color:#fff;font-size:11.5px;font-weight:600;letter-spacing:.02em;padding:3px 12px;border-radius:99px;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:.92}
 </style>
 </head>
 <body>
@@ -368,7 +369,10 @@ body.dragmode{user-select:none;-webkit-user-select:none}
    Tagwerk – persönliches Dashboard für Finanzen, Kalender und Alltag
    Konten mit Einmal-Codes wie bei Tintenheft und LernPilot.
    ===================================================================== */
-const TW_VERSION = '1.3';
+const TW_VERSION = '1.4';
+/* Vorschau ohne Anmeldung: …/Tagwerk/?vorschau (oder ?vorschau=Papa). Nur erfundene Beispieldaten, nichts wird gespeichert oder gesendet. */
+const QS=new URLSearchParams(location.search);
+const DEMO = QS.has('vorschau') || window.TW_FORCE_DEMO===true;
 
 /* ---------- Kleinkram ---------- */
 const ICONS = {
@@ -447,7 +451,7 @@ const evColor=k=>k==='Google'?'#5b9bff':(EVCATS.find(c=>c[0]===k)||EVCATS[0])[1]
 function blank(){ return {v:1,tx:[],events:[],tasks:[],notes:[],habits:[],goals:[],rules:{},budget:800,start:0,onboarded:false}; }
 let state=blank();
 function load(){ try{ const d=JSON.parse(localStorage.getItem(storeKey)); return d?{...blank(),...d}:blank(); }catch(e){ return blank(); } }
-function save(){ try{ localStorage.setItem(storeKey,JSON.stringify(state)); }catch(e){ toast('Speicher voll'); } }
+function save(){ if(DEMO) return; try{ localStorage.setItem(storeKey,JSON.stringify(state)); }catch(e){ toast('Speicher voll'); } }
 
 /* ---------- Finanz-Berechnungen ---------- */
 /* Buchungen mit „monatlich“ wiederholen sich ab ihrem Datum jeden Monat (z. B. Miete, Abos, Gehalt). */
@@ -978,18 +982,18 @@ function vSettings(){
   const a=currentAcc;
   return `<div class="pagehead rise"><div><h1>Einstellungen</h1><div class="sub">Konto, Sicherung und Daten</div></div></div>
   <div class="grid g2">
-    <div class="card rise" style="--d:1"><div class="row"><span class="avatar on" style="width:46px;height:46px;font-size:16px">${esc(initials(a?.name))}</span><div><h3 style="margin:0">${esc(a?.name)}</h3><div class="hint">${a?.admin?'Admin-Konto':'Konto mit Einmal-Code'} · Version ${TW_VERSION}</div></div></div>
+    ${DEMO?`<div class="card rise" style="--d:1"><h3>${ic('star')}Vorschau</h3><div class="cardsub">Das ist eine Vorschau von Tagwerk mit erfundenen Beispieldaten. Du kannst alles ausprobieren, aber nichts wird gespeichert. Beim Neuladen ist alles wieder wie am Anfang.</div><div class="row"><button class="ghost" onclick="startDemo()">${ic('refresh')}Vorschau zurücksetzen</button></div><p class="hint" style="margin:10px 0 0">Version ${TW_VERSION}. Für ein eigenes Konto mit Code frag Jannis.</p></div>`:`<div class="card rise" style="--d:1"><div class="row"><span class="avatar on" style="width:46px;height:46px;font-size:16px">${esc(initials(a?.name))}</span><div><h3 style="margin:0">${esc(a?.name)}</h3><div class="hint">${a?.admin?'Admin-Konto':'Konto mit Einmal-Code'} · Version ${TW_VERSION}</div></div></div>
       <div class="list" style="margin-top:12px">
         <div class="li"><span class="grow">Cloud-Sicherung</span><span class="hint" id="cloudinfo2">${cloudInfoText()}</span></div>
         <div class="li"><span class="grow">Gerät</span><span class="hint">${esc(deviceId().slice(0,8))}</span></div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="ghost" onclick="cloudPush().then(()=>toast(cloudErr?'Sicherung fehlgeschlagen: '+cloudErr:'Gesichert'))">${ic('cloud')}Jetzt sichern</button><button class="ghost" onclick="switchAccount()">${ic('user')}Konto wechseln</button><button class="danger" onclick="logoutDevice()">${ic('out')}Abmelden</button></div></div>
+      <div class="row" style="margin-top:12px"><button class="ghost" onclick="cloudPush().then(()=>toast(cloudErr?'Sicherung fehlgeschlagen: '+cloudErr:'Gesichert'))">${ic('cloud')}Jetzt sichern</button><button class="ghost" onclick="switchAccount()">${ic('user')}Konto wechseln</button><button class="danger" onclick="logoutDevice()">${ic('out')}Abmelden</button></div></div>`}
     <div class="card rise" style="--d:2"><h3>Daten</h3><div class="cardsub">Alles liegt auf deinem Gerät und verschlüsselt in deinem Konto.</div>
       <div class="row"><button class="ghost" onclick="exportData()">${ic('dl')}Sicherung herunterladen</button><label class="row" style="margin:0"><span class="ghost" style="display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:99px;border:1px solid var(--line2);background:var(--card2);color:var(--ink);cursor:pointer;font-size:14.5px">${ic('ul')}Sicherung laden</span><input type="file" accept=".json" hidden onchange="importData(this.files[0])"></label></div>
       <div class="row" style="margin-top:10px"><button class="ghost" onclick="editBudget()">${ic('wallet')}Budget & Startbetrag</button><button class="ghost" onclick="exportCSV()">${ic('dl')}Finanzen als CSV</button><button class="ghost" onclick="exportICS()">${ic('cal')}Kalender exportieren</button></div>
       ${state.tx.length+state.events.length+state.tasks.length===0?`<div class="row" style="margin-top:10px"><button class="ghost" onclick="demoData()">${ic('star')}Beispieldaten laden</button></div>`:''}</div>
     <div class="card rise" style="--d:3;grid-column:1/-1"><h3>${ic('palette')}Aussehen</h3><div class="cardsub">Wähle deine Farbe. Der Wechsel breitet sich von deinem Finger aus.</div>${lookControls()}</div>
-    ${a?.admin?`<div class="card rise" style="--d:3"><h3>${ic('key')}Verwaltung</h3><div class="cardsub">Codes für andere erstellen und Vorschläge lesen</div><div class="row"><button onclick="adminModal()">${ic('key')}Codes verwalten</button><span class="hint" id="fbcount"></span></div></div>`
+    ${DEMO?'':a?.admin?`<div class="card rise" style="--d:3"><h3>${ic('key')}Verwaltung</h3><div class="cardsub">Codes für andere erstellen und Vorschläge lesen</div><div class="row"><button onclick="adminModal()">${ic('key')}Codes verwalten</button><span class="hint" id="fbcount"></span></div></div>`
       :`<div class="card rise" style="--d:3"><h3>${ic('chat')}Vorschlag senden</h3><div class="cardsub">Fehlt dir etwas oder klemmt etwas? Schreib Jannis.</div><button onclick="feedbackModal()">${ic('chat')}Vorschlag senden</button></div>`}
     <div class="card rise" style="--d:4;grid-column:1/-1"><h3>${ic('refresh')}Anbindungen: weniger selbst eintragen</h3><div class="cardsub">Lass andere Apps für dich eintragen.</div>
       <div class="row"><button class="ghost" onclick="importModal()">${ic('ul')}Kontoauszug importieren</button><button class="ghost" onclick="shortcutsModal()">${ic('star')}Apple Kurzbefehle & Apple Pay</button><button class="ghost" onclick="googleModal()">${gIcon()}Google Kalender</button></div></div>
@@ -1000,7 +1004,7 @@ function vSettings(){
 }
 function exportData(){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,1)],{type:'application/json'})); a.download='tagwerk-sicherung-'+todayISO()+'.json'; a.click(); }
 async function importData(f){ if(!f) return; try{ const d=JSON.parse(await f.text()); if(!d||!Array.isArray(d.tx)) throw 0; if(!confirm('Sicherung laden? Die aktuellen Daten in diesem Konto werden ersetzt.')) return; state={...blank(),...d}; save(); render(); toast('Sicherung geladen'); }catch(e){ toast('Datei ungültig'); } }
-function demoData(){
+function demoData(quiet){
   const t=todayISO(), m=ym(t), add=(o)=>({id:uid(),...o});
   for(let i=5;i>=0;i--){ const mm=monthShift(m,-i);
     if(i===5){ state.tx.push(add({typ:'ein',kat:'Gehalt',betrag:1450,datum:mm+'-01',text:'Gehalt',monatlich:true}),add({typ:'aus',kat:'Wohnen',betrag:520,datum:mm+'-03',text:'Miete',monatlich:true}),add({typ:'aus',kat:'Abos',betrag:12.99,datum:mm+'-05',text:'Spotify & Netflix',monatlich:true})); }
@@ -1011,7 +1015,7 @@ function demoData(){
   const hl=n=>{ const o={}; for(let i=1;i<=n;i++) o[addDays(t,-i)]=1; return o; };
   state.habits.push(add({name:'2 Liter trinken',icon:'💧',log:hl(6)}),add({name:'10 Minuten lesen',icon:'📚',log:{...hl(3),[t]:1}}),add({name:'Sport',icon:'🏃',log:{[addDays(t,-2)]:1,[addDays(t,-4)]:1}}));
   state.notes.push(add({titel:'Geschenkideen',text:'Mama: Kochbuch\nPapa: Kopfhörer\nLena: Konzertkarten',farbe:1,am:Date.now(),pin:true}),add({titel:'Sparziel Urlaub',text:'800 € bis Juli\nJeden Monat 70 € zur Seite legen.',farbe:3,am:Date.now()-864e5}));
-  save(); go('uebersicht'); toast('Beispieldaten geladen. Du kannst alles bearbeiten oder löschen.');
+  save(); go('uebersicht'); toast(quiet?'Vorschau mit Beispieldaten. Nichts wird gespeichert.':'Beispieldaten geladen. Du kannst alles bearbeiten oder löschen.');
 }
 
 /* =====================================================================
@@ -1045,7 +1049,7 @@ function ago(t){ if(!t) return 'nie'; const m=Math.round((Date.now()-new Date(t)
 const EV={geoeffnet:'geöffnet',buchung:'Buchung',termin:'Termin',aufgabe:'Aufgabe',erledigt:'Aufgabe erledigt',gewohnheit:'Gewohnheit abgehakt',notiz:'Notiz'};
 let trackT={};
 function track(ev){
-  const a=currentAcc; if(!a||a.admin||!a.code) return;
+  const a=currentAcc; if(!a||a.demo||a.admin||!a.code) return;
   if(ev!=='geoeffnet'&&Date.now()-(trackT[ev]||0)<20000) return; trackT[ev]=Date.now();
   rpc('tw_ping',{p_code:a.code,p_device:deviceId(),p_event:ev,p_stats:{version:TW_VERSION,buchungen:state.tx.length,termine:state.events.length,aufgaben:state.tasks.length,erledigt:state.tasks.filter(t=>t.done).length,gewohnheiten:state.habits.length,notizen:state.notes.length}}).catch(()=>{});
 }
@@ -1202,7 +1206,7 @@ async function gz(bytes,dir){ if(typeof CompressionStream==='undefined') return 
 async function pack(a,obj){ let bytes=new TextEncoder().encode(JSON.stringify(obj)), z=await gz(bytes,true), flag='z'; if(!z){ z=bytes; flag='p'; } const iv=crypto.getRandomValues(new Uint8Array(12)); const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getCloudKey(a),z); return 'tw1'+flag+':'+b64(iv)+':'+b64(ct); }
 async function unpack(a,str){ const [head,iv,ct]=str.split(':'); let bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getCloudKey(a),unb64(ct))); if(head==='tw1z') bytes=await gz(bytes,false); return JSON.parse(new TextDecoder().decode(bytes)); }
 async function cloudPush(){
-  const a=currentAcc; if(!a||!cloudSecret(a)) return;
+  const a=currentAcc; if(!a||a.demo||!cloudSecret(a)) return;
   if(cloudBusy){ cloudSchedule(); return; }
   cloudBusy=true;
   try{ const r=await rpc('tw_daten_save',{...cloudArgs(a),p_daten:await pack(a,state),p_stand:state._stand||Date.now()});
@@ -1229,7 +1233,7 @@ async function cloudPull(a){
   }catch(e){ cloudReady=true; cloudErr=navigator.onLine===false?'Kein Internet':e.message; updCloudInfo(); }
 }
 function updCloudInfo(){ ['cloudinfo','cloudinfo2'].forEach(i=>{ const el=$(i); if(el){ el.innerHTML=cloudInfoText(); el.title=cloudErr||''; } }); }
-function cloudInfoText(){ return cloudErr?`<span class="led"></span>nicht gesichert`:cloudAt?`<span class="led on"></span>gesichert`:`<span class="led"></span>verbinde …`; }
+function cloudInfoText(){ if(DEMO) return `<span class="led"></span>nur Vorschau`; return cloudErr?`<span class="led"></span>nicht gesichert`:cloudAt?`<span class="led on"></span>gesichert`:`<span class="led"></span>verbinde …`; }
 /* Abmelden: Konto und seine Daten von diesem Gerät entfernen (in der Cloud bleiben sie) */
 async function logoutDevice(){
   const a=currentAcc; if(!a) return;
@@ -1616,11 +1620,19 @@ setInterval(tick,15000); tick();
 let lastDay=todayISO(); setInterval(()=>{ if(todayISO()!==lastDay&&currentAcc){ lastDay=todayISO(); rerender(); } },60000);
 addEventListener('resize',()=>{ movePill(true); moveTabPill(true); document.querySelectorAll('.seg').forEach(segPill); });
 addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); if((e.metaKey||e.ctrlKey)&&e.key==='k'){ e.preventDefault(); ($('topsearch').offsetParent?$('topsearch'):$('sidesearch')).focus(); } });
+function startDemo(){
+  const nm=normName(QS.get('vorschau')||'').slice(0,30)||'Gast';
+  currentAcc={name:nm,demo:true}; cloudReady=false; closeModal();
+  state=blank(); state.onboarded=true; ui.page='uebersicht';
+  showApp(true); renderNav(); render(); demoData(true);
+  if(!$('demobadge')) document.body.insertAdjacentHTML('beforeend','<div id="demobadge">Vorschau · Beispieldaten</div>');
+}
 (function start(){
+  if(DEMO) return startDemo();
   const cur=lsGet(CUR_KEY,''), a=accounts().find(x=>idName(x.name)===cur);
   if(a) enter(a,false); else showLogin();
 })();
-if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!DEMO && 'serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
